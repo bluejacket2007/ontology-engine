@@ -1,0 +1,54 @@
+# A bank's register of suspicious transaction reports (STRs) filed with FIU-IND.
+# Load customers.csv first: each STR points at a customer from it.
+# Everything in strs.csv is fictional.
+#
+#   py -m ontology_engine ingest-csv examples/demo_bank/strs.yaml examples/demo_bank/strs.csv
+version: 1
+
+dataset:
+  id: demo_bank_strs
+  title: Demo Bank STR register (fictional)
+  publisher: Demo Bank
+  license: Confidential under PMLA
+  reliability: B
+  snapshot: false
+  # STRs are confidential under PMLA: only users holding fiu see them.
+  markings: [fiu]
+
+record_id: "str {str_ref}"
+required: [str_ref, filed_date, customer_id, grounds]
+
+objects:
+  report:
+    id: "demobank-str-{str_ref}"
+    type: Report
+    properties:
+      name: "STR {str_ref}"
+      report_type: {value: str}
+      reference: str_ref
+      date: {column: filed_date, date: "%d/%m/%Y"}
+      amount: amount
+      currency: {value: INR}
+      grounds: grounds
+  subject:
+    ref: "demobank-cust-{customer_id}"   # the customer, from the customer file
+  account:
+    identifier: bank_account
+    value: account_number
+    ifsc: ifsc
+    required: false
+  filed_by:
+    identifier: bank_branch
+    value: filed_by_ifsc
+    required: false
+
+links:
+  - {type: REPORTED_IN, from: subject, to: report, properties: {role: {value: subject}}}
+  - {type: REPORTED_IN, from: account, to: report, properties: {role: {value: account}}}
+  - {type: FILED_BY, from: report, to: filed_by}
+
+expectations:
+  unique: [str_ref]
+  max_rejected_rows: 0
+  # Every STR must name a customer already loaded.
+  max_unresolved_refs: 0

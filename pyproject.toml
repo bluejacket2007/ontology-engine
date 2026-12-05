@@ -1,0 +1,21 @@
+[project]
+name = "ontology-engine"
+version = "0.5.0"
+description = "Counter-terrorism financing ontology engine for India: a provenance-tracking graph with Indian identifiers, India's designation lists, governed actions, functions, mapped CSV loads with lineage, markings and sign-in, alert rules, transaction patterns, and a web Object Explorer."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.12"
+dependencies = ["PyYAML>=6"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["ontology_engine", "ontology_engine.ingest", "ontology_engine.web"]
+
+[tool.setuptools.package-data]
+ontology_engine = ["ontology.yaml", "actions.yaml", "web/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

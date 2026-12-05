@@ -1,0 +1,62 @@
+# A bank's customer master (KYC) file, mapped onto the ontology.
+# Demo Bank and everything in customers.csv are fictional.
+#
+#   py -m ontology_engine ingest-csv examples/demo_bank/customers.yaml examples/demo_bank/customers.csv
+version: 1
+
+dataset:
+  id: demo_bank_customers
+  title: Demo Bank customer master (fictional)
+  publisher: Demo Bank
+  license: Internal; shared with FIU-IND under PMLA
+  reliability: B
+  # Each file is the whole customer base: a customer missing from the next
+  # file (an account closed) stops being current, and is kept as history.
+  snapshot: true
+  # Only users holding the kyc marking see these customers, or anything an
+  # analyst writes about them.
+  markings: [kyc]
+
+record_id: "cust {customer_id}"
+required: [customer_id, full_name]
+
+objects:
+  customer:
+    id: "demobank-cust-{customer_id}"
+    type:
+      column: constitution
+      map:
+        Individual: Person
+        Proprietorship: Organization
+        Partnership: Organization
+        HUF: Organization
+        Private Limited: Company
+        Public Limited: Company
+        Trust: NonProfit
+        Society: NonProfit
+    # When the constitution is blank or unknown, the PAN's 4th letter decides.
+    type_from_pan: pan
+    properties:
+      name: full_name
+      father_name: father_name
+      birth_date: {column: dob, date: "%d-%m-%Y"}
+      gender: {column: gender, map: {M: male, F: female, T: other}}
+    identifiers:
+      pan: pan
+      aadhaar: aadhaar   # stored only as a keyed hash and the last four digits
+      gstin: gstin       # linked to the PAN inside it and the state that issued it
+      cin: cin
+      phone: mobile      # Indian mobiles normalized to +91, so 090000 00002 = +91 90000 00002
+      email: email
+      upi: upi_id
+      bank_account: {column: account_number, ifsc: ifsc}
+    address: address     # placed in the Indian state it names
+
+expectations:
+  unique: [customer_id]
+  # This sample file has one row with no name and two bad identifiers, on purpose.
+  max_rejected_rows: 1
+  max_invalid_values: 3
+  # Refuse a file 20% smaller than the last one: it is more likely cut short
+  # than a fifth of customers leaving at once.
+  max_shrink: 20%

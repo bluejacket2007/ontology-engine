@@ -1,0 +1,12 @@
+txn_date,utr,mode,debit_account,debit_ifsc,debit_vpa,credit_account,credit_ifsc,credit_vpa,amount,narration
+02/11/2026,UPI630200001,UPI,,,payer.one@xmplpay,,,imran.test@demobank,"49,000.00",gift
+02/11/2026,UPI630200002,UPI,,,payer.two@xmplpay,,,imran.test@demobank,"48,500.00",
+03/11/2026,UPI630300003,UPI,,,payer.three@xmplpay,,,imran.test@demobank,"49,900.00",loan
+03/11/2026,UPI630300004,UPI,,,payer.four@xmplpay,,,imran.test@demobank,"47,000.00",
+04/11/2026,UPI630400005,UPI,,,meena.test@demobank,,,imran.test@demobank,"45,000.00",
+04/11/2026,IMPS630400006,IMPS,100200300407,DEMO0000101,,100200300405,DEMO0000101,,"2,35,000.00",advance for goods
+05/11/2026,NEFT630500007,NEFT,100200300403,DEMO0000202,,100200300405,DEMO0000101,,"1,10,000.00",advance for goods
+06/11/2026,RTGS630600008,RTGS,100200300405,DEMO0000101,,5566778899,XMPL0000901,,"3,40,000.00",import payment
+07/11/2026,NEFT630700009,NEFT,100200300406,DEMO0000202,,100200300405,DEMO0000101,,"2,00,000.00",relief material
+08/11/2026,UPI630800010,UPI,,,ravi.test@demobank,,,meena.test@demobank,"5,000.00",rent share
+09/11/2026,NEFT630900011,NEFT,100200300404,DEMO0000101,,100200300401,DEMO0000101,,"60,000.00",drawings

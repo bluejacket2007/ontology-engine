@@ -1,0 +1,21 @@
+# Local data: downloaded lists, the database and the Aadhaar key
+data/
+*.db
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# Environment and editors
+.env
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

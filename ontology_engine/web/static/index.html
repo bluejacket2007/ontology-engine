@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ontology engine · India</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="#/explore" aria-label="Ontology engine, India: home">
+      <span class="brand-seal" aria-hidden="true"></span>
+      <span class="brand-name">Ontology</span><span class="brand-sub">India · CTF</span>
+    </a>
+    <form class="bar-search" id="search-form" role="search">
+      <input id="q" type="search" autocomplete="off" spellcheck="false"
+             placeholder="Name, PAN, GSTIN, UPI ID or mobile number" aria-label="Search the ontology">
+    </form>
+    <div class="who" id="who" aria-live="polite"></div>
+  </header>
+  <div class="shell">
+    <nav class="rail" aria-label="Sections">
+      <a href="#/explore" data-nav="explore">Explore</a>
+      <a href="#/alerts" data-nav="alerts">Alerts</a>
+      <a href="#/cases" data-nav="cases">Cases</a>
+      <a href="#/matches" data-nav="matches">Match review</a>
+      <a href="#/sets" data-nav="sets">Object sets</a>
+      <a href="#/audit" data-nav="audit">Audit log</a>
+      <a href="#/ontology" data-nav="ontology">Ontology</a>
+    </nav>
+    <main id="main" tabindex="-1"><p class="loading">Loading the ontology…</p></main>
+  </div>
+  <aside id="drawer" class="drawer" hidden aria-modal="true" role="dialog" aria-labelledby="drawer-title"></aside>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,300 @@
+# Action types: the only way analysts change the ontology.
+#
+# ontology.yaml says what exists; this file says how it may change and who
+# may change it. Each action type has:
+#
+#   parameters  typed inputs. Types are those of ontology.yaml plus
+#               object (an existing object, of `object_type`),
+#               relationship and entity_type (a name from `values`).
+#   min_role    the lowest role that may run it (roles below, lowest first).
+#   markings    markings everything it writes carries (optional; see above).
+#   criteria    submission rules: functions (functions.py) that return an
+#               error message to block the action, or nothing to allow it.
+#   edits       what it changes, applied together or not at all:
+#                 create: Type      a new object (`as:` names it for later edits)
+#                 link: REL         a new link, from: / to:
+#                 set: $object      replace property values
+#                 add: $object      add property values
+#               or `function:` for logic too involved for edits (actions.py).
+#
+# Values starting with $ refer to a parameter, an object created earlier in
+# the same action (`as:`), or $user, $role, $today, $now, $run. Inside text,
+# ${name} is filled in (${name|upper} in capitals). `when: $x` skips an edit
+# when $x is empty.
+#
+# Every submission is written to the audit log (action_runs), including
+# rejected ones. Statements an action writes go to the `analyst` dataset, or,
+# when they carry markings, to a marked analyst dataset such as
+# `analyst+fiu+kyc`. Their record id is the run id, so each one traces back to
+# who did it, when, and why; and a supervisor can revert a run.
+
+version: 0.2.0
+
+# Markings: mandatory controls on what users may see (security.py). A
+# dataset carries markings; a user sees it only if they hold all of them,
+# admins included. An admin grants markings with `markings grant`. What an
+# action writes carries the markings of the objects it touches, plus those
+# its action type lists under `markings`, plus any the user adds.
+markings:
+  - {name: kyc, description: "Customer due-diligence records from reporting entities: identity, accounts, transactions."}
+  - {name: fiu, description: "FIU-IND reports (STR, CTR, CBWTR, NTR, CCR) and what is derived from them. Confidential under PMLA."}
+  - {name: le_sensitive, description: "Investigation detail not to be shared beyond the agencies working the case."}
+
+roles:
+  - {name: viewer, description: Reads everything; runs no actions.}
+  - {name: analyst, description: 'Opens and works cases; records reports, transfers, identifiers, links and notes.'}
+  - {name: supervisor, description: 'Also closes and reopens cases, decides entity matches, reverts actions and loads mapped files.'}
+  - {name: admin, description: Also manages users.}
+
+actions:
+  open-case:
+    title: Open a case
+    description: Start an investigation, optionally with its first subject.
+    min_role: analyst
+    parameters:
+      title: {type: string, required: true}
+      priority: {type: enum, values: [low, medium, high, critical], default: medium}
+      agency: {type: string, description: 'Lead agency, e.g. FIU-IND, NIA, ED, state ATS.'}
+      summary: {type: text}
+      subject: {type: object, object_type: Thing, description: First subject (optional).}
+    edits:
+      - create: Case
+        as: case
+        props: {name: $title, priority: $priority, status: open, agency: $agency, summary: $summary,
+                opened_by: $user, opened_date: $today}
+      - link: CASE_SUBJECT
+        from: $case
+        to: $subject
+        when: $subject
+        props: {role: subject}
+
+  add-case-subject:
+    title: Add a subject to a case
+    min_role: analyst
+    parameters:
+      case: {type: object, object_type: Case, required: true}
+      subject: {type: object, object_type: Thing, required: true}
+      role: {type: string, default: subject, description: 'e.g. subject, counterparty, witness.'}
+      reason: {type: text, required: true, description: Why this object belongs in the case.}
+    criteria:
+      - {function: case_is_open, object: $case}
+    edits:
+      - link: CASE_SUBJECT
+        from: $case
+        to: $subject
+        props: {role: $role, reason: $reason}
+
+  set-case-status:
+    title: Move a case forward
+    description: Mark a case as under investigation, or referred to another agency.
+    min_role: analyst
+    parameters:
+      case: {type: object, object_type: Case, required: true}
+      status: {type: enum, values: [investigating, referred], required: true}
+      referred_to: {type: string, description: 'Agency it is referred to, e.g. NIA, ED, state police.'}
+    criteria:
+      - {function: case_is_open, object: $case}
+    edits:
+      - set: $case
+        props: {status: $status}
+      - add: $case
+        when: $referred_to
+        props: {referred_to: $referred_to}
+
+  close-case:
+    title: Close a case
+    min_role: supervisor
+    parameters:
+      case: {type: object, object_type: Case, required: true}
+      closure_note: {type: text, required: true, description: Outcome and why the case is closed.}
+    criteria:
+      - {function: case_is_open, object: $case}
+    edits:
+      - set: $case
+        props: {status: closed, closed_date: $today, closure_note: $closure_note}
+
+  reopen-case:
+    title: Reopen a case
+    min_role: supervisor
+    parameters:
+      case: {type: object, object_type: Case, required: true}
+      reason: {type: text, required: true}
+    criteria:
+      - {function: case_is_closed, object: $case}
+    edits:
+      - set: $case
+        props: {status: investigating}
+      - add: $case
+        props: {notes: $reason}
+
+  record-report:
+    title: Record an FIU report
+    description: 'Record an STR, CTR, cross-border wire, NPO transaction or counterfeit currency report about a subject.'
+    min_role: analyst
+    markings: [fiu]
+    parameters:
+      report_type: {type: enum, values: [str, ctr, cbwtr, ntr, ccr, other], required: true}
+      subject: {type: object, object_type: [Agent, FinancialInstrument], required: true}
+      grounds: {type: text, required: true, description: "Grounds of suspicion, in the reporting entity's words."}
+      filed_date: {type: date, required: true}
+      reference: {type: string, description: Reporting entity's or FIU-IND's reference number.}
+      amount: {type: number}
+      currency: {type: string, default: INR}
+      reporting_entity: {type: object, object_type: Organization, description: 'The bank or other reporting entity.'}
+      case: {type: object, object_type: Case, description: Case to file it under (optional).}
+    edits:
+      - create: Report
+        as: report
+        props: {name: '${report_type|upper} filed ${filed_date}', report_type: $report_type, reference: $reference, date: $filed_date,
+                amount: $amount, currency: $currency, grounds: $grounds}
+      - link: REPORTED_IN
+        from: $subject
+        to: $report
+        props: {role: subject}
+      - link: FILED_BY
+        from: $report
+        to: $reporting_entity
+        when: $reporting_entity
+      - link: CASE_EVIDENCE
+        from: $case
+        to: $report
+        when: $case
+
+  record-transfer:
+    title: Record a transfer
+    description: One movement of value between two parties or accounts.
+    min_role: analyst
+    parameters:
+      sender: {type: object, object_type: [Agent, FinancialInstrument], required: true}
+      receiver: {type: object, object_type: [Agent, FinancialInstrument], required: true}
+      amount: {type: number, required: true}
+      currency: {type: string, default: INR}
+      channel: {type: enum, values: [upi, neft, rtgs, imps, swift, wire, crypto, hawala, cash, other], required: true}
+      date: {type: date, required: true}
+      reference: {type: string, description: 'UTR, transaction id or similar.'}
+      confidence: {type: number, default: 1, description: 1 for a bank record; lower for an informant's claim.}
+    criteria:
+      - {function: in_unit_interval, value: $confidence}
+    edits:
+      - link: TRANSFERRED_TO
+        from: $sender
+        to: $receiver
+        key: $run
+        valid_from: $date
+        confidence: $confidence
+        props: {amount: $amount, currency: $currency, channel: $channel, reference: $reference}
+
+  create-entity:
+    title: Create an object
+    description: A person, organization or other object no source has yet, e.g. a customer from a bank's records.
+    min_role: analyst
+    parameters:
+      type: {type: entity_type, required: true,
+             values: [Person, Organization, Company, NonProfit, MoneyServiceBusiness, FinancialInstitution, GovernmentBody]}
+      name: {type: string, required: true}
+      alias: {type: string}
+      notes: {type: text}
+    edits:
+      - create: $type
+        as: entity
+        props: {name: $name, alias: $alias, notes: $notes}
+
+  add-identifier:
+    title: Add an identifier
+    description: 'Attach a PAN, GSTIN, CIN, UPI ID, Aadhaar, Indian mobile, email or bank account. It is validated (PAN format, GSTIN and Aadhaar check digits) and linked to every other record that has it.'
+    min_role: analyst
+    parameters:
+      entity: {type: object, object_type: Agent, required: true}
+      kind: {type: enum, values: [auto, pan, gstin, cin, upi, aadhaar, phone, email, bank_account], default: auto}
+      value: {type: string, required: true, redact: aadhaar, description: 'For a bank account, the account number. Aadhaar numbers are never stored, only a keyed hash and the last four digits.'}
+      ifsc: {type: ifsc, description: Branch IFSC; needed for a bank account.}
+    function: add_identifier
+
+  link-entities:
+    title: Link two objects
+    description: Record a relationship an investigation found, with how sure you are and why.
+    min_role: analyst
+    parameters:
+      source: {type: object, object_type: Thing, required: true}
+      relationship: {type: relationship, required: true,
+                     values: [ASSOCIATE_OF, FAMILY_OF, MEMBER_OF, LEADER_OF, ACTS_FOR, OWNS, BENEFICIAL_OWNER_OF,
+                              DIRECTOR_OF, COMMUNICATES_WITH, LINKED_TO, FUNDED, SUBSIDIARY_OF]}
+      target: {type: object, object_type: Thing, required: true}
+      confidence: {type: number, default: 0.8}
+      justification: {type: text, required: true}
+    criteria:
+      - {function: in_unit_interval, value: $confidence}
+    edits:
+      - link: $relationship
+        from: $source
+        to: $target
+        confidence: $confidence
+        props: {notes: $justification}
+
+  add-note:
+    title: Add a note
+    min_role: analyst
+    parameters:
+      entity: {type: object, object_type: Thing, required: true}
+      note: {type: text, required: true}
+    edits:
+      - add: $entity
+        props: {notes: $note}
+
+  raise-alert:
+    title: Raise an alert
+    description: 'Flag an object for review. Alert rules raise alerts this way, as their owner; analysts can too.'
+    min_role: analyst
+    parameters:
+      subject: {type: object, object_type: Thing, required: true}
+      rule: {type: string, required: true, description: 'The rule, or why you flag it, e.g. "Manual: tip-off".'}
+      severity: {type: enum, values: [low, medium, elevated, high], default: medium}
+      reason: {type: text, required: true, description: One reason per line.}
+      risk_score: {type: number}
+    function: raise_alert
+
+  dismiss-alert:
+    title: Dismiss an alert
+    description: Close an alert that needs no further work, saying why.
+    min_role: analyst
+    parameters:
+      alert: {type: object, object_type: Alert, required: true}
+      note: {type: text, required: true, description: 'Why it needs no action, e.g. "Namesake; date of birth differs".'}
+    criteria:
+      - {function: alert_is_open, object: $alert}
+    edits:
+      - set: $alert
+        props: {status: dismissed, decided_by: $user, decided_date: $today, decision_note: $note}
+
+  escalate-alert:
+    title: Escalate to a case
+    description: Open a case about the alert's object, with the alert as evidence.
+    min_role: analyst
+    parameters:
+      alert: {type: object, object_type: Alert, required: true}
+      title: {type: string, description: "The case's title (default: the alert's)."}
+      priority: {type: enum, values: [low, medium, high, critical], default: medium}
+      agency: {type: string, description: 'Lead agency, e.g. FIU-IND, NIA, ED, state ATS.'}
+    criteria:
+      - {function: alert_is_open, object: $alert}
+    function: escalate_alert
+
+  confirm-match:
+    title: Confirm a proposed match
+    description: Merge two records the matcher proposed as the same entity.
+    min_role: supervisor
+    revertible: false
+    parameters:
+      left: {type: object, object_type: Thing, required: true}
+      right: {type: object, object_type: Thing, required: true}
+    function: confirm_match
+
+  reject-match:
+    title: Reject a proposed match
+    description: Mark two records as different entities, undoing a merge if they were merged.
+    min_role: supervisor
+    revertible: false
+    parameters:
+      left: {type: object, object_type: Thing, required: true}
+      right: {type: object, object_type: Thing, required: true}
+    function: reject_match

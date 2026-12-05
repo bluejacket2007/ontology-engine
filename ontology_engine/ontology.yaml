@@ -1,0 +1,553 @@
+# Counter-terrorism financing (CTF) ontology, with an India layer: Indian
+# identifiers (PAN, GSTIN, CIN, IFSC, UPI, Aadhaar), states and union
+# territories, FIU-IND reports, investigation cases, NIA cases and PEP positions.
+#
+# This file is the semantic layer (what exists). The kinetic layer (actions
+# that change it, and who may run them) is in actions.yaml.
+#
+# Entities are nodes; relationships are typed, directed edges between them.
+# Neither is stored directly: both are assembled from statements (see
+# store.py), so every value and every link carries its source, the source's
+# record id, a confidence score, when it was true in the world
+# (valid_from/valid_to) and when our sources asserted it (first_seen/last_seen).
+#
+# Modelling rules:
+#  - Identifiers that can tie records together across sources (identity
+#    documents, wallets, accounts, emails, phones, websites) are entities, not
+#    properties. Two records that share one are then connected in the graph.
+#  - "Terrorist" is a claim made by a source, not a type. Designations are
+#    DESIGNATED_UNDER edges to a SanctionsProgram; how a source describes an
+#    agent goes in `classification`.
+#  - Abstract types only group properties. Agent is the one non-leaf type that
+#    is stored, for names that could not yet be resolved to a person or
+#    organization.
+#  - pass_through: false marks hub nodes (countries, sanctions programs) that
+#    graph searches may end at but never travel through; otherwise everyone
+#    born in the same country would look connected.
+#
+# Property types: name, string, text, identifier, date (ISO 8601, partial
+# allowed: 1970, 1970-01, 1970-01-31), country (ISO 3166-1 alpha-2, lower
+# case), number, bool, url, email, phone, enum (with `values`), or one of the
+# value types below.
+
+version: 0.3.0
+
+# Value types: property types with a format and checks, implemented in
+# india.py. A value that fails its check is rejected with the reason.
+value_types:
+  pan: {description: 'Permanent Account Number, e.g. ABCPE1234F. The 4th letter is the holder type.'}
+  gstin: {description: 'GST registration, e.g. 27ABCPE1234F1Z5: state code, the PAN, entity number, check character.'}
+  cin: {description: 'Corporate Identity Number, e.g. U74999MH2015PTC123456.'}
+  ifsc: {description: 'Bank branch code, e.g. HDFC0001234: bank code, 0, branch code.'}
+  upi: {description: 'UPI ID (virtual payment address), e.g. name@okhdfcbank.'}
+
+entities:
+  Thing:
+    abstract: true
+    caption: [name, alias, value, full]
+    properties:
+      name: {type: name, multi: true, description: Primary names as the source lists them.}
+      alias: {type: name, multi: true, description: Also known as.}
+      previous_name: {type: name, multi: true, description: Formerly known as.}
+      weak_alias: {type: name, multi: true, description: 'Low-quality alias such as a common nickname. Shown, but not used for matching.'}
+      notes: {type: text, multi: true, description: Source text not mapped to a property.}
+      source_url: {type: url, multi: true}
+      external_id: {type: identifier, multi: true, description: 'Ids of this record elsewhere, e.g. OpenSanctions referents such as ofac-9758. Evidence for matching, never merged automatically.'}
+
+  # --- Agents ---------------------------------------------------------------
+  Agent:
+    parent: Thing
+    description: A person or organization. Stored as-is only for unresolved names.
+    properties:
+      classification: {type: string, multi: true, description: 'How a source classifies the agent, e.g. "Armed Group".'}
+
+  Person:
+    parent: Agent
+    properties:
+      birth_date: {type: date, multi: true}
+      death_date: {type: date}
+      gender: {type: enum, values: [male, female, other]}
+      position: {type: string, multi: true, description: 'Roles and titles, e.g. "Financier of X".'}
+      father_name: {type: name, multi: true, description: Common in Indian records and documents; helps tell namesakes apart.}
+      birth_place: {type: string, multi: true, description: Birthplace as free text when it cannot be resolved to a place.}
+      political_party: {type: string, multi: true}
+
+  Organization:
+    parent: Agent
+    properties:
+      org_type: {type: string, multi: true, description: Sector or kind of organization as stated by the source.}
+      established_date: {type: date, multi: true}
+      dissolved_date: {type: date}
+
+  Company:
+    parent: Organization
+    description: A registered business, including front and shell companies.
+
+  NonProfit:
+    parent: Organization
+    description: Charity, foundation or other non-profit, a known channel for diverting funds.
+
+  FinancialInstitution:
+    parent: Organization
+    description: A bank or other regulated institution. A hub for its accounts, so graph searches do not travel through it.
+    pass_through: false
+    properties:
+      swift_bic: {type: identifier, multi: true}
+      bank_code: {type: identifier, description: First four letters of the bank's IFSC codes.}
+
+  BankBranch:
+    parent: FinancialInstitution
+    description: A bank branch, identified by its IFSC.
+    caption: [name, ifsc]
+    properties:
+      ifsc: {type: ifsc, required: true}
+
+  MoneyServiceBusiness:
+    parent: Organization
+    description: Money transfer or exchange business, including informal hawala networks.
+    properties:
+      informal: {type: bool, description: True for hawala and other unregistered value transfer.}
+
+  ArmedGroup:
+    parent: Organization
+    description: Non-state armed or militant group.
+
+  GovernmentBody:
+    parent: Organization
+
+  # --- Assets and money -----------------------------------------------------
+  Asset:
+    parent: Thing
+    abstract: true
+    properties:
+      build_date: {type: date}
+
+  Vessel:
+    parent: Asset
+    properties:
+      imo_number: {type: identifier}
+      mmsi: {type: identifier}
+      call_sign: {type: identifier}
+      vessel_type: {type: string}
+      tonnage: {type: number}
+
+  Aircraft:
+    parent: Asset
+    properties:
+      model: {type: string}
+      serial_number: {type: identifier, multi: true}
+      tail_number: {type: identifier, multi: true}
+
+  FinancialInstrument:
+    parent: Thing
+    abstract: true
+
+  BankAccount:
+    parent: FinancialInstrument
+    caption: [iban, account_number]
+    properties:
+      iban: {type: identifier}
+      account_number: {type: identifier}
+      currency: {type: string}
+
+  UpiId:
+    parent: FinancialInstrument
+    description: A UPI virtual payment address. Several can point to one bank account.
+    caption: [address]
+    properties:
+      address: {type: upi, required: true}
+      provider: {type: string, description: Payment app and bank behind the handle.}
+
+  CryptoWallet:
+    parent: FinancialInstrument
+    caption: [address]
+    properties:
+      currency: {type: string, required: true, multi: true, description: 'Tickers as the source gives them, e.g. XBT, ETH, USDT. One address can hold several tokens.'}
+      address: {type: identifier, required: true}
+
+  # --- Identifiers ----------------------------------------------------------
+  Identifier:
+    parent: Thing
+    abstract: true
+    properties:
+      value: {type: identifier, required: true}
+
+  IdentityDocument:
+    parent: Identifier
+    description: Passport, national ID, tax or company registration number.
+    properties:
+      doc_type: {type: string, required: true, multi: true}
+      country: {type: country}
+      issue_date: {type: date}
+      expiry_date: {type: date}
+
+  PAN:
+    parent: Identifier
+    description: Indian Permanent Account Number. One per taxpayer, so a PAN shared by two records ties them together.
+    caption: [value]
+    properties:
+      value: {type: pan, required: true}
+      holder_type: {type: enum, values: [individual, company, hindu undivided family, firm, association of persons, body of individuals, trust, local authority, artificial juridical person, government, unknown]}
+
+  GSTIN:
+    parent: Identifier
+    description: GST registration. Contains its holder's PAN, to which it is linked.
+    caption: [value]
+    properties:
+      value: {type: gstin, required: true}
+
+  CIN:
+    parent: Identifier
+    description: Corporate Identity Number from the Ministry of Corporate Affairs.
+    caption: [value]
+    properties:
+      value: {type: cin, required: true}
+      listed: {type: bool}
+      industry_code: {type: identifier, description: NIC industry code.}
+      incorporation_year: {type: date}
+      company_class: {type: string}
+
+  Aadhaar:
+    parent: Identifier
+    description: 'Aadhaar number, stored only as a keyed hash (the node id) and its masked form. The full number never reaches the store.'
+    caption: [value]
+
+  Email:
+    parent: Identifier
+
+  Phone:
+    parent: Identifier
+
+  Website:
+    parent: Identifier
+
+  SocialMediaAccount:
+    parent: Identifier
+    properties:
+      platform: {type: string}
+
+  IPAddress:
+    parent: Identifier
+
+  Device:
+    parent: Identifier
+    description: Phone handset or other device, identified by IMEI or serial.
+
+  # --- Locations ------------------------------------------------------------
+  Location:
+    parent: Thing
+    abstract: true
+    properties:
+      country: {type: country, description: Country the location is in when known.}
+
+  Country:
+    parent: Location
+    pass_through: false
+
+  Region:
+    parent: Location
+    description: Province, state or named region such as a disputed territory.
+    pass_through: false
+    properties:
+      iso_code: {type: identifier, description: 'ISO 3166-2 code, e.g. IN-MH.'}
+      gst_code: {type: identifier, multi: true, description: GST state codes.}
+      subdivision_type: {type: string, description: 'e.g. state, union territory.'}
+
+  City:
+    parent: Location
+    description: City, town or village.
+    pass_through: false
+
+  Address:
+    parent: Location
+    caption: [full]
+    properties:
+      full: {type: string, required: true, multi: true, description: Spellings that normalize to the same address.}
+      street: {type: string, multi: true}
+      postal_code: {type: string}
+
+  # --- Events ---------------------------------------------------------------
+  Event:
+    parent: Thing
+    abstract: true
+    properties:
+      date: {type: date}
+      end_date: {type: date}
+      summary: {type: text}
+
+  Incident:
+    parent: Event
+    description: An attack, plot or intercept, e.g. from the Global Terrorism Database.
+    properties:
+      incident_type: {type: string, multi: true}
+      target_type: {type: string, multi: true}
+      fatalities: {type: number}
+      injuries: {type: number}
+
+  CriminalCase:
+    parent: Event
+    description: A case registered by an agency, such as an NIA case (RC number). People accused in the same case are linked through it.
+    caption: [case_number]
+    properties:
+      case_number: {type: identifier, required: true}
+      agency: {type: string}
+      branch: {type: string}
+
+  Report:
+    parent: Event
+    description: 'A report to FIU-IND under PMLA: suspicious transaction (STR), cash transaction (CTR), cross-border wire (CBWTR), non-profit transaction (NTR) or counterfeit currency (CCR).'
+    pass_through: false
+    caption: [name, reference]
+    properties:
+      report_type: {type: enum, required: true, values: [str, ctr, cbwtr, ntr, ccr, other]}
+      reference: {type: identifier}
+      amount: {type: number}
+      currency: {type: string}
+      grounds: {type: text}
+
+  # --- Work -----------------------------------------------------------------
+  Case:
+    parent: Thing
+    description: An investigation that analysts open, work and close through actions.
+    pass_through: false
+    properties:
+      status: {type: enum, values: [open, investigating, referred, closed]}
+      priority: {type: enum, values: [low, medium, high, critical]}
+      agency: {type: string, description: 'Lead agency, e.g. FIU-IND, NIA, ED, state ATS.'}
+      referred_to: {type: string, multi: true}
+      summary: {type: text}
+      opened_by: {type: string}
+      opened_date: {type: date}
+      closed_date: {type: date}
+      closure_note: {type: text}
+
+  Alert:
+    parent: Thing
+    description: 'An object an alert rule found worth a look (rules.py), or one an analyst flagged. Analysts dismiss it or escalate it to a case.'
+    pass_through: false
+    properties:
+      status: {type: enum, values: [open, dismissed, escalated]}
+      severity: {type: enum, values: [low, medium, elevated, high], description: 'The risk_score band, unless the rule fixes it.'}
+      rule: {type: string, description: The alert rule that raised it.}
+      reason: {type: text, multi: true, description: 'Why: the risk score and what it is made of, when the rule raised it.'}
+      risk_score: {type: number}
+      raised_date: {type: date}
+      raised_by: {type: string, description: "The rule's owner, whose markings it ran with."}
+      decided_by: {type: string}
+      decided_date: {type: date}
+      decision_note: {type: text}
+
+  Position:
+    parent: Thing
+    description: A public office, e.g. Member of the Lok Sabha. Holders are politically exposed persons (PEPs).
+    pass_through: false
+    properties:
+      country: {type: country}
+
+  # --- Designations ---------------------------------------------------------
+  SanctionsProgram:
+    parent: Thing
+    pass_through: false
+    description: A sanctions, terrorist-designation, wanted or debarment list.
+    properties:
+      authority: {type: string, required: true}
+      program_code: {type: identifier, required: true}
+      list_kind: {type: enum, values: [sanctions, terrorist_designation, unlawful_association, wanted, debarment, regulatory_warning]}
+      country: {type: country, description: Country of the authority.}
+
+# Properties every relationship may carry, in addition to its own.
+edge_properties:
+  notes: {type: text, multi: true}
+
+relationships:
+  # --- Organizational structure ---------------------------------------------
+  MEMBER_OF:
+    source: [Person]
+    target: [Organization]
+    description: Membership or a role in an organization.
+    properties:
+      role: {type: string, multi: true}
+  LEADER_OF:
+    source: [Person]
+    target: [Organization]
+    properties:
+      role: {type: string, multi: true}
+  ACTS_FOR:
+    source: [Agent]
+    target: [Agent]
+    description: Acts for or on behalf of, e.g. a front company or proxy.
+  SUBSIDIARY_OF:
+    source: [Organization]
+    target: [Organization]
+  DIRECTOR_OF:
+    source: [Person]
+    target: [Organization]
+    properties:
+      role: {type: string, multi: true}
+  HOLDS_POSITION:
+    source: [Person]
+    target: [Position]
+    description: Holds or held a public office. Its term is the statement's valid_from and valid_to.
+    properties:
+      status: {type: string}
+  OWNS:
+    source: [Agent]
+    target: [Organization, Asset]
+    properties:
+      percentage: {type: number}
+  OPERATES:
+    source: [Agent]
+    target: [Asset]
+    description: Operates or manages a vessel or aircraft without necessarily owning it.
+  BENEFICIAL_OWNER_OF:
+    source: [Person]
+    target: [Organization, Asset, FinancialInstrument]
+    description: Ultimate owner or controller behind a nominee or shell structure.
+  ASSOCIATE_OF:
+    source: [Agent]
+    target: [Agent]
+    symmetric: true
+  FAMILY_OF:
+    source: [Person]
+    target: [Person]
+    symmetric: true
+    properties:
+      relation: {type: string, multi: true}
+  COMMUNICATES_WITH:
+    source: [Agent, Identifier]
+    target: [Agent, Identifier]
+    symmetric: true
+  LINKED_TO:
+    source: [Thing]
+    target: [Agent]
+    description: The source states a link without its nature, e.g. OFAC "Linked To:".
+
+  # --- Money ----------------------------------------------------------------
+  HOLDS_ACCOUNT:
+    source: [Agent]
+    target: [BankAccount, UpiId]
+  LINKED_ACCOUNT:
+    source: [UpiId]
+    target: [BankAccount]
+    description: The bank account a UPI ID pays into.
+  BRANCH_OF:
+    source: [BankBranch]
+    target: [FinancialInstitution]
+  CONTROLS_WALLET:
+    source: [Agent]
+    target: [CryptoWallet]
+  ACCOUNT_AT:
+    source: [BankAccount]
+    target: [FinancialInstitution]
+  TRANSFERRED_TO:
+    source: [Agent, FinancialInstrument]
+    target: [Agent, FinancialInstrument]
+    description: A single transfer of value. Its date is the statement's valid_from.
+    properties:
+      amount: {type: number}
+      currency: {type: string}
+      channel: {type: enum, values: [upi, neft, rtgs, imps, swift, wire, crypto, hawala, cash, other]}
+      reference: {type: identifier}
+  FUNDED:
+    source: [Agent]
+    target: [Agent, Event]
+    description: A funding claim without transaction detail.
+    properties:
+      amount: {type: number}
+      currency: {type: string}
+
+  # --- Identifiers ----------------------------------------------------------
+  HAS_IDENTIFIER:
+    source: [Agent, Asset, FinancialInstrument]
+    target: [Identifier]
+  DERIVED_FROM:
+    source: [Identifier]
+    target: [Identifier]
+    description: One identifier contains another, e.g. a GSTIN contains its holder's PAN.
+
+  # --- Places ---------------------------------------------------------------
+  LOCATED_IN:
+    source: [Location]
+    target: [Location]
+    description: Place hierarchy, e.g. Address -> City -> Country.
+  HAS_ADDRESS:
+    source: [Agent]
+    target: [Location]
+    description: The source gives this location as the agent's address.
+  BASED_IN:
+    source: [Agent]
+    target: [Location]
+  OPERATES_IN:
+    source: [Agent]
+    target: [Location]
+  BORN_IN:
+    source: [Person]
+    target: [Location]
+  NATIONAL_OF:
+    source: [Person]
+    target: [Country, Region]
+    properties:
+      basis: {type: enum, values: [nationality, citizenship], multi: true}
+  REGISTERED_IN:
+    source: [Organization, Asset, Identifier]
+    target: [Country, Region]
+    description: Jurisdiction of incorporation, a vessel's flag state, or the state a GSTIN or CIN was issued in.
+  OCCURRED_AT:
+    source: [Event]
+    target: [Location]
+
+  # --- Events ---------------------------------------------------------------
+  PARTICIPATED_IN:
+    source: [Agent]
+    target: [Event]
+    properties:
+      role: {type: string, multi: true}
+  CLAIMED_RESPONSIBILITY:
+    source: [Organization]
+    target: [Incident]
+  ACCUSED_IN:
+    source: [Agent]
+    target: [CriminalCase]
+    properties:
+      status: {type: string, description: 'e.g. wanted, absconding, arrested.'}
+
+  # --- Reporting and cases ----------------------------------------------------
+  REPORTED_IN:
+    source: [Thing]
+    target: [Report]
+    properties:
+      role: {type: string, multi: true}
+  FILED_BY:
+    source: [Report]
+    target: [Organization]
+    description: The reporting entity, e.g. a bank.
+  CASE_SUBJECT:
+    source: [Case]
+    target: [Thing]
+    properties:
+      role: {type: string, multi: true}
+      reason: {type: text}
+  CASE_EVIDENCE:
+    source: [Case]
+    target: [Report, CriminalCase, Incident, Alert]
+  ALERT_ON:
+    source: [Alert]
+    target: [Thing]
+    description: The object an alert is about.
+
+  # --- Designations ---------------------------------------------------------
+  DESIGNATED_UNDER:
+    source: [Thing]
+    target: [SanctionsProgram]
+    description: Listed under a sanctions, designation, wanted or debarment list. Listing date is the statement's valid_from; an end date, such as a debarment's, is its valid_to.
+
+  # --- Entity resolution ----------------------------------------------------
+  SAME_AS:
+    source: [Thing]
+    target: [Thing]
+    symmetric: true
+    description: Two records describe the same real-world entity; graph queries merge them.
+    properties:
+      judgement: {type: enum, values: [confirmed, probable]}
+      score: {type: number}
+      decided_by: {type: string}

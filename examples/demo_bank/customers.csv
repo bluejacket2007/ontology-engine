@@ -1,0 +1,11 @@
+customer_id,constitution,full_name,father_name,dob,gender,pan,aadhaar,gstin,cin,mobile,email,upi_id,account_number,ifsc,address
+C001,Individual,Ravi Test Kumar,Suresh Test Kumar,12-04-1985,M,ZZTPK9001A,9999 9999 0019,,,90000 00001,ravi.kumar@example.test,ravi.test@demobank,100200300401,DEMO0000101,"Flat 4, Test Residency, Andheri East, Mumbai, Maharashtra 400069"
+C002,Individual,Meena Test Sharma,Mohan Test Iyer,03-09-1992,F,ZZTPS9002B,,,,+91 90000 00002,,meena.test@demobank,100200300402,DEMO0000202,"12 Test Lane, Kaloor, Kochi, Kerala 682017"
+C003,Individual,Arjun Test Sharma,Vinod Test Sharma,21-01-1990,M,ZZTPS9003C,,,,090000 00002,,,100200300403,DEMO0000202,"12 test lane, Kaloor, Kochi, Kerala 682017"
+C004,Proprietorship,Test Traders,,,,ZZTPK9001A,,27ZZTPK9001A1ZR,,9000000001,,,100200300404,DEMO0000101,"Shop 7, Test Market, Dadar, Mumbai, Maharashtra 400014"
+C005,Private Limited,Test Exports Private Limited,,,,ZZTCE9005D,,27ZZTCE9005D1ZE,U51909MH2019PTC999001,,accounts@testexports.example,,100200300405,DEMO0000101,"Unit 3, Test Industrial Estate, Bhiwandi, Thane, Maharashtra 421302"
+C006,Trust,Test Seva Trust,,,,ZZTTS9006E,,,,,trustees@testseva.example,,100200300406,DEMO0000202,"Test Seva Bhavan, Kozhikode, Kerala 673001"
+C007,Individual,Imran Test Qureshi,Salim Test Qureshi,30-11-1998,M,ZZTPQ9007F,9999 9999 0026,,,9000000007,,imran.test@demobank,100200300407,DEMO0000101,"Room 9, Test Chawl, Kurla West, Mumbai, Maharashtra 400070"
+C008,Individual,Priya Test Nair,,15-06-1988,F,ZZTPN900,,,,,,,100200300408,DEMO0000202,"Test Villa, Thrissur, Kerala 680001"
+C009,Individual,Kiran Test Rao,,01-01-1979,M,ZZTPR9009H,9999 9999 0018,,,,,,100200300409,DEMO0000202,
+C010,Individual,,,,,,,,,,,,100200300410,DEMO0000202,

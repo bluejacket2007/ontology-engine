@@ -1,0 +1,61 @@
+# A bank's transaction extract: one transfer per row, between accounts or UPI IDs.
+# Everything in transactions.csv is fictional.
+#
+#   py -m ontology_engine ingest-csv examples/demo_bank/transactions.yaml examples/demo_bank/transactions.csv
+version: 1
+
+dataset:
+  id: demo_bank_transactions
+  title: Demo Bank transactions (fictional)
+  publisher: Demo Bank
+  license: Internal; shared with FIU-IND under PMLA
+  reliability: B
+  # Each file adds a period's transactions; earlier files stay current.
+  # Loading the same file twice changes nothing, since each transfer's id
+  # comes from its UTR.
+  snapshot: false
+  markings: [kyc]
+
+record_id: "utr {utr}"
+required: [txn_date, utr, mode, amount]
+
+objects:
+  # Accounts and UPI IDs are shared identifier nodes: the same account in the
+  # customer file and here is one node, so transfers reach their holders.
+  debit_vpa:
+    identifier: upi
+    value: debit_vpa
+    required: false
+  debit_account:
+    identifier: bank_account
+    value: debit_account
+    ifsc: debit_ifsc
+    required: false
+  credit_vpa:
+    identifier: upi
+    value: credit_vpa
+    required: false
+  credit_account:
+    identifier: bank_account
+    value: credit_account
+    ifsc: credit_ifsc
+    required: false
+
+links:
+  - type: TRANSFERRED_TO
+    from: [debit_vpa, debit_account]   # the first one the row has
+    to: [credit_vpa, credit_account]
+    required: true                     # a row with no sender or no receiver is rejected
+    key: "{utr}"                       # tells apart repeated transfers between the same pair
+    valid_from: {column: txn_date, date: "%d/%m/%Y"}
+    properties:
+      amount: amount
+      currency: {value: INR}
+      channel: {column: mode, map: {UPI: upi, NEFT: neft, RTGS: rtgs, IMPS: imps, CASH: cash}}
+      reference: utr
+      notes: narration
+
+expectations:
+  unique: [utr]
+  max_rejected_rows: 0
+  max_invalid_values: 0
