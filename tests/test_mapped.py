@@ -91,8 +91,8 @@ def test_shared_identifiers_connect_customers(bank):
 
 
 def test_transactions_link_accounts_and_upi_ids(bank):
-    imran_upi = next(o for s, _, o in links(bank, "demobank-cust-C007") if bank.entity(o)["schema"] == "UpiId")
-    incoming = [l for l in bank.links(imran_upi) if l["schema"] == "TRANSFERRED_TO" and l["direction"] == "in"]
+    rohan_upi = next(o for s, _, o in links(bank, "demobank-cust-C007") if bank.entity(o)["schema"] == "UpiId")
+    incoming = [l for l in bank.links(rohan_upi) if l["schema"] == "TRANSFERRED_TO" and l["direction"] == "in"]
     assert len(incoming) == 5
     one = next(l for l in incoming if l["props"].get("reference") == ["UPI630200001"])
     assert one["valid_from"] == "2026-11-02"
@@ -372,7 +372,7 @@ def test_value_specs(store, tmp_path):
     path.write_text("id,first,last,aliases,born,sex\n"
                     "1,Asha,Test,A. Test; Ashu ,05/01/1990,F\n"
                     "2,Ravi,,,1975,?\n"
-                    "3/x,Imran,Test,,31/02/1990,Z\n", encoding="utf-8")
+                    "3/x,Rohan,Test,,31/02/1990,Z\n", encoding="utf-8")
     report = mapped.ingest(store, parse(store, spec), path, ME)
     assert report["status"] == "applied", report["failed"]
     assert props(store, "t-1") == {"name": {"Asha Test"}, "alias": {"A. Test", "Ashu"}, "birth_date": {"1990-01-05"},

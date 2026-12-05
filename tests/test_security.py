@@ -286,7 +286,7 @@ def run(store, capsys, *argv, code=0, stdin=None, monkeypatch=None):
 
 def test_cli_reads_as_the_chosen_user(bank, capsys):
     bank.db.commit()
-    assert "Imran Test Qureshi" in run(bank, capsys, "--as", "asha", "show", "demobank-cust-C007")
+    assert "Rohan Test Desai" in run(bank, capsys, "--as", "asha", "show", "demobank-cust-C007")
     with pytest.raises(SystemExit, match="No current entity"):
         run(bank, capsys, "--as", "ravi", "exposure", "demobank-cust-C007")
     assert "demo_bank_customers" not in run(bank, capsys, "--as", "ravi", "stats")

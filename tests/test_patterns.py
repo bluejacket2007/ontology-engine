@@ -32,14 +32,14 @@ def test_rupees_are_grouped_the_indian_way():
 # --- The Demo Bank files ----------------------------------------------------------------
 
 def test_the_demo_mule_shows_three_patterns(bank):
-    imran = found(ctx_for(bank, "asha"), "demobank-cust-C007")
-    assert set(imran) == {"structuring", "fan_in", "pass_through"}
-    assert imran["structuring"].summary == ("5 payments in of ₹45,000 to ₹49,900 within 3 days, just under "
+    rohan = found(ctx_for(bank, "asha"), "demobank-cust-C007")
+    assert set(rohan) == {"structuring", "fan_in", "pass_through"}
+    assert rohan["structuring"].summary == ("5 payments in of ₹45,000 to ₹49,900 within 3 days, just under "
                                             "₹50,000, above which a cash deposit needs a PAN")
-    assert imran["fan_in"].summary == "5 different senders within 3 days, ₹2,39,400 in all"
-    assert imran["pass_through"].summary == ("₹2,39,400 in and ₹2,35,000 out within 3 days "
+    assert rohan["fan_in"].summary == "5 different senders within 3 days, ₹2,39,400 in all"
+    assert rohan["pass_through"].summary == ("₹2,39,400 in and ₹2,35,000 out within 3 days "
                                              "(98% of what came in went out again)")
-    assert len(imran["pass_through"].transfers) == 6
+    assert len(rohan["pass_through"].transfers) == 6
 
 
 def test_the_exporter_and_the_trust(bank):
@@ -52,10 +52,10 @@ def test_the_exporter_and_the_trust(bank):
 
 def test_accounts_and_upi_ids_count_for_their_holder(bank):
     ctx = ctx_for(bank, "asha")
-    imran = ctx.flows.party("demobank-cust-C007")
+    rohan = ctx.flows.party("demobank-cust-C007")
     account = next(l["other_id"] for l in ctx.store.links("demobank-cust-C007")
                    if l["schema"] == "HOLDS_ACCOUNT" and l["other_schema"] == "BankAccount")
-    assert ctx.flows.party(account) is imran
+    assert ctx.flows.party(account) is rohan
     result = functions.call(ctx, "transaction_patterns", account)
     assert [p["id"] for p in result["party"]] == ["demobank-cust-C007"]
     assert result["totals"] == {"in": 239400.0, "transfers_in": 5, "out": 235000.0, "transfers_out": 1,

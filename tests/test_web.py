@@ -179,14 +179,14 @@ def test_each_user_sees_only_what_their_markings_allow(bank_server):
     assert asha.sign_in("asha")[0] == 200 and ravi.sign_in("ravi")[0] == 200
 
     status, record = asha.call("/api/object/demobank-cust-C007")
-    assert status == 200 and record["caption"] == "Imran Test Qureshi" and record["markings"] == ["kyc"]
+    assert status == 200 and record["caption"] == "Rohan Test Desai" and record["markings"] == ["kyc"]
     assert "REPORTED_IN" not in {l["schema"] for l in record["links"]}  # the STR is marked fiu
     assert ravi.call("/api/object/demobank-cust-C007")[0] == 404
     assert asha.call("/api/object/demobank-str-2026-0001")[0] == 404
 
-    found = ravi.call("/api/search?q=Imran%20Test%20Qureshi")[1]
+    found = ravi.call("/api/search?q=Rohan%20Test%20Desai")[1]
     assert all(not item["id"].startswith("demobank-") for item in found["items"])
-    assert any(item["id"] == "demobank-cust-C007" for item in asha.call("/api/search?q=Imran%20Test%20Qureshi")[1]["items"])
+    assert any(item["id"] == "demobank-cust-C007" for item in asha.call("/api/search?q=Rohan%20Test%20Desai")[1]["items"])
 
     ravi_sets = {d["id"] for d in ravi.call("/api/facets")[1]["datasets"]}
     asha_sets = {d["id"]: d["markings"] for d in asha.call("/api/facets")[1]["datasets"]}
